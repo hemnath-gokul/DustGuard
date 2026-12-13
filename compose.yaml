@@ -1,0 +1,85 @@
+name: dustguard
+x-app: &app
+  image: dustguard-local:0.1
+  build:
+    context: .
+    dockerfile: infrastructure/Dockerfile
+    target: app
+  environment:
+    DG_MODE: ${DG_MODE:-regtest}
+    DG_RPC_URL: http://core:18443
+    DG_RPC_COOKIE: /auth/cookie
+    DG_DB_PASSWORD_FILE: /run/secrets/db_pass
+    DG_HOSTS: "127.0.0.1,localhost"
+  volumes:
+    - auth:/auth:ro
+  secrets: [db_pass]
+  networks: [private]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: [/tmp]
+services:
+  db:
+    image: postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin
+      POSTGRES_DB: dustguard
+    secrets: [db_pass, db_admin]
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./infrastructure/init.sql:/docker-entrypoint-initdb.d/01-user.sql:ro
+    networks: [private]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","postgres","-d","dustguard"]
+      interval: 4s
+      timeout: 4s
+      retries: 15
+  core:
+    image: dustguard-core:32.1
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile
+      target: core
+    volumes: [chain:/chain, auth:/auth]
+    networks: [private]
+    healthcheck:
+      test: ["CMD","bitcoin-cli","-regtest","-rpccookiefile=/auth/cookie","getblockcount"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  migrate:
+    <<: *app
+    command: ["python","-m","backend.manage","init"]
+    depends_on:
+      db: {condition: service_healthy}
+  worker:
+    <<: *app
+    command: ["python","-m","backend.worker"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      core: {condition: service_healthy}
+    restart: on-failure:3
+  api:
+    <<: *app
+    ports: ["127.0.0.1:${DG_PORT:-8000}:8000"]
+    networks: [private,web]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready',timeout=3)"]
+      interval: 6s
+      timeout: 5s
+      retries: 15
+volumes:
+  database:
+  chain:
+  auth:
+networks:
+  private: {internal: true}
+  web:
+secrets:
+  db_admin:
+    file: ./.local/db_admin
+  db_pass:
+    file: ./.local/db_pass

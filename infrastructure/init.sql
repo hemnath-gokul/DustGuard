@@ -1,0 +1,4 @@
+\set app_pass `cat /run/secrets/db_pass`
+CREATE ROLE dustguard LOGIN PASSWORD :'app_pass' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO dustguard;

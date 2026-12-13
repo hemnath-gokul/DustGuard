@@ -1,0 +1,6 @@
+title = "DustGuard local source"
+[extend]
+useDefault = true
+[allowlist]
+description = "Generated dependency stores and disposable test workspace"
+paths = ['''(^|/)(node_modules|\.venv|\.git|\.mypy_cache|\.ruff_cache|\.local|dist|test-results)(/|$)''']
