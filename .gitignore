@@ -17,3 +17,12 @@ test-results/
 *.tsbuildinfo
 *.log
 coverage/
+
+# Local AI assistant configuration (kept on the developer machine, not in the repo)
+.agents/
+prompts/
+AGENTS.md
+**/AGENTS.md
+DustGuard-Codex-Bootstrap.md
+.claude/
+CLAUDE.md
